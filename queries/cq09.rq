@@ -1,0 +1,37 @@
+# CQ9. Какие моды не имеют релиза под нужный патч Minecraft, но имеют релизы
+#      под другие патчи той же ветки с тем же загрузчиком?
+#
+# Параметр: нужный патч в VALUES. Ветка — те же majorVersion и minorVersion
+# (для 1.20.1 это 1.20, 1.20.2, ..., 1.20.6).
+# Внутренний запрос за один проход собирает тройки (мод, загрузчик, версия ветки),
+# внешний оставляет пары (мод, загрузчик), у которых среди версий нет нужного патча.
+# Имена берутся внутри подзапроса: из-за VALUES внутри него rdflib соединяет подзапрос
+# с внешними шаблонами без подстановки, перебором всех пар.
+SELECT ?modName ?loaderName
+       (GROUP_CONCAT(?otherVersion; separator=", ") AS ?availableFor)
+WHERE {
+  {
+    SELECT ?modName ?loaderName ?version ?target ?versionText
+    WHERE {
+      VALUES ?target { :MC_1_20_1 }
+      ?target :majorVersion ?major ; :minorVersion ?minor .
+      ?version :majorVersion ?major ;
+               :minorVersion ?minor ;
+               :patchVersion ?patch ;
+               :versionString ?versionText .
+      ?release :supportsGameVersion ?version ;
+               :supportsLoader ?loader ;
+               :isReleaseOf ?mod .
+      ?mod :name ?modName .
+      ?loader :name ?loaderName .
+    }
+    GROUP BY ?modName ?loaderName ?version ?target ?versionText
+    ORDER BY MAX(?patch)  # чтобы патчи в GROUP_CONCAT шли по порядку
+  }
+  BIND(IF(?version = ?target, 1, 0) AS ?isTarget)
+  # ?none никогда не связана: нужный патч не попадает в список других патчей
+  BIND(IF(?version = ?target, ?none, ?versionText) AS ?otherVersion)
+}
+GROUP BY ?modName ?loaderName
+HAVING (MAX(?isTarget) = 0)
+ORDER BY ?modName ?loaderName

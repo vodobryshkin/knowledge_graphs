@@ -1,0 +1,19 @@
+# CQ8. Какие разработчики одновременно разрабатывают мод
+#      и хотя бы одну его зависимость?
+#
+# Разработчик — человек (:Person) или команда (:Team, организация на GitHub).
+SELECT ?developerName ?developerType ?modName
+       (GROUP_CONCAT(DISTINCT ?dependencyName; separator=", ") AS ?dependencies)
+WHERE {
+  ?developer :develops ?mod , ?dependency .
+  FILTER(?mod != ?dependency)
+  FILTER EXISTS { ?release :isReleaseOf ?mod ; :dependsOn ?dependency }
+
+  ?developer a ?type ; :name ?developerName .
+  FILTER(?type IN (:Person, :Team))
+  BIND(STRAFTER(STR(?type), "#") AS ?developerType)
+  ?mod :name ?modName .
+  ?dependency :name ?dependencyName .
+}
+GROUP BY ?developerName ?developerType ?modName
+ORDER BY ?developerName ?modName

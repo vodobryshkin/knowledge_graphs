@@ -1,0 +1,41 @@
+# CQ3. У каких модов различаются зависимости релизов для Forge и Fabric
+#      одной версии Minecraft?
+#
+# Для каждой пары (мод, версия игры), где есть релизы и под Forge, и под Fabric,
+# сравниваются множества обязательных зависимостей этих релизов.
+# Внутренний запрос за один проход отмечает для каждой зависимости, встречается ли она
+# у Forge- и у Fabric-релизов. Релизы без зависимостей попадают в строку с ?dependency = ""
+# (пустая строка вместо несвязанной переменной: на несвязанном ключе группировки
+# следующий OPTIONAL в rdflib падает с AlreadyBound).
+SELECT ?modName ?gameVersion
+       (GROUP_CONCAT(?forgeOnly; separator=", ") AS ?onlyForForge)
+       (GROUP_CONCAT(?fabricOnly; separator=", ") AS ?onlyForFabric)
+WHERE {
+  {
+    SELECT ?mod ?version ?dependency (MAX(?isForge) AS ?forge) (MAX(?isFabric) AS ?fabric)
+    WHERE {
+      ?release :isReleaseOf ?mod ;
+               :supportsGameVersion ?version ;
+               :supportsLoader ?loader .
+      FILTER(?loader IN (:Forge, :Fabric))
+      OPTIONAL { ?release :dependsOn ?dep }
+      BIND(COALESCE(?dep, "") AS ?dependency)
+      BIND(IF(?loader = :Forge, 1, 0) AS ?isForge)
+      BIND(IF(?loader = :Fabric, 1, 0) AS ?isFabric)
+    }
+    GROUP BY ?mod ?version ?dependency
+  }
+  OPTIONAL { ?dependency :name ?name }
+  BIND(IF(isIRI(?dependency), COALESCE(?name, STRAFTER(STR(?dependency), "#")), ?none) AS ?label)
+  # ?none никогда не связана: такие строки не попадают в GROUP_CONCAT и COUNT
+  BIND(IF(?forge = 1 && ?fabric = 0, ?label, ?none) AS ?forgeOnly)
+  BIND(IF(?fabric = 1 && ?forge = 0, ?label, ?none) AS ?fabricOnly)
+
+  ?mod :name ?modName .
+  ?version :versionString ?gameVersion ;
+           :majorVersion ?major ; :minorVersion ?minor ; :patchVersion ?patch .
+}
+GROUP BY ?mod ?modName ?version ?gameVersion
+HAVING (MAX(?forge) = 1 && MAX(?fabric) = 1 && COUNT(?forgeOnly) + COUNT(?fabricOnly) > 0)
+# rdflib не видит в ORDER BY переменные группировки вне SELECT, поэтому через MAX
+ORDER BY ?modName DESC(MAX(?major)) DESC(MAX(?minor)) DESC(MAX(?patch))

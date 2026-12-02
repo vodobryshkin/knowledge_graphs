@@ -1,0 +1,33 @@
+# CQ7. Для каких пар модов открытые сообщения о совместимости есть
+#      в репозиториях обоих проектов?
+#
+# Внутренний запрос считает направленные пары «в репозитории мода есть открытый тикет
+# о совместимости, упоминающий другой мод». Внешний сводит направления в неупорядоченную
+# пару и оставляет пары, где есть оба направления.
+SELECT ?firstName ?secondName
+       (SUM(?inFirst) AS ?issuesInFirstRepo)
+       (SUM(?inSecond) AS ?issuesInSecondRepo)
+WHERE {
+  {
+    SELECT ?mod ?other (COUNT(DISTINCT ?issue) AS ?issues)
+    WHERE {
+      ?issue a :CompatibilityIssue ;
+             :issueStatus "open"^^xsd:string ;
+             :isIssueOf ?repository ;
+             :mentionsMod ?other .
+      ?mod :hasRepository ?repository .
+      FILTER(?mod != ?other)
+    }
+    GROUP BY ?mod ?other
+  }
+  BIND(STR(?mod) < STR(?other) AS ?forward)
+  BIND(IF(?forward, ?mod, ?other) AS ?first)
+  BIND(IF(?forward, ?other, ?mod) AS ?second)
+  BIND(IF(?forward, ?issues, 0) AS ?inFirst)
+  BIND(IF(?forward, 0, ?issues) AS ?inSecond)
+  ?first :name ?firstName .
+  ?second :name ?secondName .
+}
+GROUP BY ?firstName ?secondName
+HAVING (COUNT(*) = 2)
+ORDER BY DESC(SUM(?inFirst) + SUM(?inSecond))

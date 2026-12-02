@@ -1,0 +1,25 @@
+# CQ6. Какие пары модов связаны открытым тикетом о совместимости,
+#      но не имеют явно записанной несовместимости?
+#
+# Тикет лежит в репозитории мода ?modName и упоминает мод ?mentionedName.
+# Несовместимость не должна быть записана ни в одном релизе ни с одной стороны.
+SELECT ?modName ?mentionedName
+       (COUNT(DISTINCT ?issue) AS ?openIssues)
+       (SAMPLE(?issue) AS ?exampleIssue)
+       (SAMPLE(?title) AS ?exampleTitle)
+WHERE {
+  ?issue a :CompatibilityIssue ;
+         :issueStatus "open"^^xsd:string ;
+         :isIssueOf ?repository ;
+         :mentionsMod ?other ;
+         :issueTitle ?title .
+  ?mod :hasRepository ?repository .
+  FILTER(?mod != ?other)
+  FILTER NOT EXISTS { ?release :isReleaseOf ?mod ; :incompatibleWith ?other }
+  FILTER NOT EXISTS { ?otherRelease :isReleaseOf ?other ; :incompatibleWith ?mod }
+
+  ?mod :name ?modName .
+  ?other :name ?mentionedName .
+}
+GROUP BY ?modName ?mentionedName
+ORDER BY DESC(?openIssues) ?modName ?mentionedName

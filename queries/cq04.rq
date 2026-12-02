@@ -1,0 +1,29 @@
+# CQ4. Какие пары релизов не имеют прямого конфликта, но один требует мод,
+#      с которым несовместим другой?
+#
+# Релизы сравниваются, только если их можно поставить вместе:
+# есть общая версия игры и общий загрузчик.
+SELECT ?requiringRelease ?conflictingRelease ?dependencyName
+       (GROUP_CONCAT(DISTINCT ?loaderName; separator=", ") AS ?loaders)
+       (GROUP_CONCAT(DISTINCT ?gameVersion; separator=", ") AS ?gameVersions)
+WHERE {
+  ?conflictingRelease :incompatibleWith ?dependency ;
+                      :isReleaseOf ?conflictingMod .
+  ?requiringRelease :dependsOn ?dependency ;
+                    :isReleaseOf ?requiringMod .
+  FILTER(?requiringMod != ?conflictingMod)
+
+  ?requiringRelease :supportsGameVersion ?version ; :supportsLoader ?loader .
+  ?conflictingRelease :supportsGameVersion ?version ; :supportsLoader ?loader .
+
+  # прямого конфликта между самими модами нет
+  FILTER NOT EXISTS { ?requiringRelease :incompatibleWith ?conflictingMod }
+  FILTER NOT EXISTS { ?conflictingRelease :incompatibleWith ?requiringMod }
+
+  OPTIONAL { ?dependency :name ?name }
+  BIND(COALESCE(?name, STRAFTER(STR(?dependency), "#")) AS ?dependencyName)
+  ?version :versionString ?gameVersion .
+  ?loader :name ?loaderName .
+}
+GROUP BY ?requiringRelease ?conflictingRelease ?dependencyName
+ORDER BY ?requiringRelease ?conflictingRelease

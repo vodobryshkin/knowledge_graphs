@@ -1,0 +1,22 @@
+# CQ5. Какие моды размещены на Modrinth, но требуют зависимости,
+#      которые доступны только на CurseForge?
+#
+# Учитываются релизы, выложенные на Modrinth: их скачивает пользователь Modrinth.
+# Зависимость без имени известна графу только по ID на CurseForge (сам мод не выгружен).
+SELECT ?modName ?dependency ?dependencyName ?curseforgeId
+       (COUNT(DISTINCT ?release) AS ?releases)
+WHERE {
+  ?dependency :hostedOn "CurseForge"^^xsd:string .
+  FILTER NOT EXISTS { ?dependency :hostedOn "Modrinth"^^xsd:string }
+  ?release :dependsOn ?dependency ;
+           :isReleaseOf ?mod .
+  # отдельной проверкой, а не шаблоном: иначе rdflib начнет с перебора двух
+  # шаблонов с константами и получит декартово произведение
+  FILTER EXISTS { ?release :hostedOn "Modrinth"^^xsd:string }
+
+  ?mod :name ?modName .
+  OPTIONAL { ?dependency :name ?dependencyName }
+  OPTIONAL { ?dependency :curseforgeId ?curseforgeId }
+}
+GROUP BY ?modName ?dependency ?dependencyName ?curseforgeId
+ORDER BY ?modName ?dependencyName

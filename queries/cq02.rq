@@ -1,0 +1,32 @@
+# CQ2. Какие релизы подходят под выбранную версию Minecraft и загрузчик,
+#      но требуют моды, для которых подходящих релизов в графе нет?
+#
+# Параметры: версия игры и загрузчик в VALUES.
+# Релизы сгруппированы по паре (мод, зависимость): ?releases — сколько таких релизов,
+# ?exampleRelease — один из них.
+# ?dependencyKnown = false: о зависимости известен только ID на платформе (мод не выгружен),
+#                   true: мод выгружен, но релиза под эту версию и загрузчик у него нет.
+SELECT ?modName ?dependency ?dependencyName ?dependencyKnown ?releases ?exampleRelease
+WHERE {
+  {
+    SELECT ?mod ?dependency ?version ?loader
+           (COUNT(DISTINCT ?release) AS ?releases) (SAMPLE(?release) AS ?exampleRelease)
+    WHERE {
+      VALUES (?version ?loader) { (:MC_1_20_1 :Fabric) }
+      ?release :isReleaseOf ?mod ;
+               :supportsGameVersion ?version ;
+               :supportsLoader ?loader ;
+               :dependsOn ?dependency .
+    }
+    GROUP BY ?mod ?dependency ?version ?loader
+  }
+  FILTER NOT EXISTS {
+    ?candidate :isReleaseOf ?dependency ;
+               :supportsGameVersion ?version ;
+               :supportsLoader ?loader .
+  }
+  ?mod :name ?modName .
+  OPTIONAL { ?dependency :name ?dependencyName }
+  BIND(EXISTS { ?dependency :hasRelease ?anyRelease } AS ?dependencyKnown)
+}
+ORDER BY DESC(?dependencyKnown) ?modName ?dependency
